@@ -30,7 +30,7 @@ return m ? m[1] : null;
 # Injects a solved token: sets every cf-turnstile-response field, fires
 # input/change so listeners react, and calls the widget's success callback.
 # The token is embedded as a JSON literal in inject_token rather than passed
-# as an argument, since pydoll's execute_script takes no extra args.
+# as an argument, since pydoll's execute_script takes no script arguments.
 _INJECT_TOKEN_BODY = r"""
 var fields = document.querySelectorAll(
     'input[name="cf-turnstile-response"], textarea[name="cf-turnstile-response"], ' +
@@ -61,15 +61,22 @@ return called;
 
 
 def _value(result):
-    """Normalize pydoll's execute_script return across versions.
+    """Unwrap what pydoll's execute_script returns.
 
-    Some versions return the raw JS value; others return a CDP
-    Runtime.evaluate result like ``{"result": {"value": ...}}``.
+    pydoll returns the CDP Runtime.evaluate response, shaped like
+    ``{"id": 4, "result": {"result": {"type": "string", "value": ...}}}``.
+    Walk down to the RemoteObject and return its ``value`` (``None`` for
+    ``null`` / ``undefined``). Anything that is not a CDP response is
+    returned unchanged, so a tab that hands back raw values works too.
     """
-    if isinstance(result, dict):
-        inner = result.get("result", result)
-        if isinstance(inner, dict) and "value" in inner:
-            return inner["value"]
+    node = result
+    for _ in range(3):
+        if isinstance(node, dict) and isinstance(node.get("result"), dict):
+            node = node["result"]
+        else:
+            break
+    if isinstance(node, dict) and "type" in node:
+        return node.get("value")
     return result
 
 
@@ -80,22 +87,27 @@ async def _run_js(tab, script: str):
 async def read_sitekey(tab) -> Optional[str]:
     """Return the Turnstile sitekey on the current page, or None."""
     sitekey = await _run_js(tab, _READ_SITEKEY_JS)
-    if sitekey:
-        return str(sitekey).strip()
+    if isinstance(sitekey, str) and sitekey.strip():
+        return sitekey.strip()
     return None
 
 
-async def inject_token(tab, token: str) -> None:
-    """Inject a solved token into the page's Turnstile widget."""
+async def inject_token(tab, token: str) -> bool:
+    """Inject a solved token into the page's Turnstile widget.
+
+    Returns True when a ``data-callback`` function was found and called,
+    False when the token was written to the field(s) only.
+    """
     script = "var token = " + json.dumps(token) + ";\n" + _INJECT_TOKEN_BODY
-    await _run_js(tab, script)
+    return bool(await _run_js(tab, script))
 
 
 async def current_url(tab) -> Optional[str]:
     try:
-        return await _run_js(tab, "return window.location.href")
+        href = await _run_js(tab, "return window.location.href")
     except Exception:
         return None
+    return href if isinstance(href, str) else None
 
 
 async def solve_turnstile(

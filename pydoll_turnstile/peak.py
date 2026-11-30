@@ -74,7 +74,7 @@ class PeakClient:
             headers={
                 "Content-Type": "application/json",
                 "X-API-Key": self.api_key,
-                "User-Agent": "pydoll-turnstile/0.1.0 (+https://github.com/CircuitSavage/pydoll-turnstile)",
+                "User-Agent": "pydoll-turnstile/0.1.1 (+https://github.com/CircuitSavage/pydoll-turnstile)",
             },
         )
         try:
