@@ -15,8 +15,10 @@ from typing import Optional
 
 DEFAULT_API_URL = "https://api.peak.fo/solve"
 
-# task_type sent to Peak for the Turnstile widget challenge.
+# Turnstile through a proxy you supply. Peak answers 400 if the proxy is missing.
 TASK_TURNSTILE = "turnstiletask"
+# Turnstile with no proxy.
+TASK_TURNSTILE_PROXYLESS = "turnstiletaskproxyless"
 # Peak also supports the 5s interstitial via this task_type.
 TASK_CLOUDFLARE_5S = "cloudflare5stask"
 
@@ -29,12 +31,19 @@ def build_solve_payload(
     sitekey: str,
     url: str,
     proxy: Optional[str] = None,
-    task_type: str = TASK_TURNSTILE,
+    task_type: Optional[str] = None,
 ) -> dict:
     """Build the JSON body for POST https://api.peak.fo/solve.
 
-    ``proxy`` is omitted entirely when not provided, per the Peak contract.
+    With ``task_type=None`` the task follows the proxy: ``turnstiletask`` when
+    one is given, ``turnstiletaskproxyless`` when not. Peak rejects
+    ``turnstiletask`` without a proxy, so that combination falls back to the
+    proxyless task too.
     """
+    if task_type is None or (
+        not proxy and task_type.lower() == TASK_TURNSTILE
+    ):
+        task_type = TASK_TURNSTILE if proxy else TASK_TURNSTILE_PROXYLESS
     payload = {
         "task_type": task_type,
         "sitekey": sitekey,
@@ -74,7 +83,7 @@ class PeakClient:
             headers={
                 "Content-Type": "application/json",
                 "X-API-Key": self.api_key,
-                "User-Agent": "pydoll-turnstile/0.1.1 (+https://github.com/CircuitSavage/pydoll-turnstile)",
+                "User-Agent": "pydoll-turnstile/0.1.2 (+https://github.com/CircuitSavage/pydoll-turnstile)",
             },
         )
         try:
@@ -94,7 +103,7 @@ class PeakClient:
         sitekey: str,
         url: str,
         proxy: Optional[str] = None,
-        task_type: str = TASK_TURNSTILE,
+        task_type: Optional[str] = None,
     ) -> str:
         """Solve a Turnstile challenge and return the token string.
 

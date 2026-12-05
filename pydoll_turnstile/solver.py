@@ -17,7 +17,7 @@ import json
 import os
 from typing import Optional
 
-from .peak import DEFAULT_API_URL, TASK_TURNSTILE, PeakClient, PeakError
+from .peak import DEFAULT_API_URL, PeakClient, PeakError
 
 _READ_SITEKEY_JS = r"""
 var el = document.querySelector('[data-sitekey]');
@@ -116,7 +116,7 @@ async def solve_turnstile(
     proxy: Optional[str] = None,
     sitekey: Optional[str] = None,
     url: Optional[str] = None,
-    task_type: str = TASK_TURNSTILE,
+    task_type: Optional[str] = None,
     api_url: Optional[str] = None,
     timeout: float = 180.0,
 ) -> str:
@@ -126,7 +126,8 @@ async def solve_turnstile(
     for a token, injects it, and returns the token. ``api_key`` defaults to
     the ``PEAK_API_KEY`` environment variable; ``url`` defaults to the tab's
     current URL. Pass ``proxy`` to mint the token from the browser's egress
-    IP; omit it and Peak solves without one.
+    IP; omit it and Peak solves without one. ``task_type=None`` picks
+    ``turnstiletask`` with a proxy and ``turnstiletaskproxyless`` without.
 
     Raises :class:`~pydoll_turnstile.peak.PeakError` on failure.
     """

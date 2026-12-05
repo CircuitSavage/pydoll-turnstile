@@ -142,3 +142,41 @@ def test_value_handles_undefined_and_raw():
 
 def test_inject_token_reports_callback():
     assert run(solver.inject_token(CdpTab(), "T")) is True
+
+
+def test_payload_without_proxy_uses_proxyless_task():
+    body = peak.build_solve_payload("0xSITEKEY", "https://x.example/")
+    assert body == {
+        "task_type": "turnstiletaskproxyless",
+        "sitekey": "0xSITEKEY",
+        "url": "https://x.example/",
+    }
+
+
+def test_explicit_turnstiletask_without_proxy_falls_back():
+    body = peak.build_solve_payload(
+        "0xSITEKEY", "https://x.example/", task_type="turnstiletask"
+    )
+    assert body["task_type"] == "turnstiletaskproxyless"
+
+
+def test_other_task_types_pass_through():
+    body = peak.build_solve_payload(
+        "0xSITEKEY", "https://x.example/", "http://u:p@h:1",
+        task_type=peak.TASK_CLOUDFLARE_5S,
+    )
+    assert body["task_type"] == "cloudflare5stask"
+
+
+def test_client_proxy_selects_proxied_task(monkeypatch):
+    sent = {}
+    client = peak.PeakClient("pk_test", proxy="http://u:p@h:1")
+
+    def fake_post(payload):
+        sent.update(payload)
+        return {"success": True, "data": {"token": "T"}}
+
+    monkeypatch.setattr(client, "_post", fake_post)
+    assert client.solve("0xSITEKEY", "https://x.example/") == "T"
+    assert sent["task_type"] == "turnstiletask"
+    assert sent["proxy"] == "http://u:p@h:1"

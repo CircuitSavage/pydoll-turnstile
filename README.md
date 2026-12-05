@@ -28,7 +28,7 @@ This package uses [Peak](https://peak.fo/?utm_source=github&utm_medium=readme&ut
 pip install pydoll-turnstile pydoll-python
 ```
 
-Use 0.1.1 or later. Version 0.1.0 does not work with pydoll (see Troubleshooting).
+Use 0.1.2 or later. Version 0.1.0 does not work with pydoll, and 0.1.1 fails on every call made without a proxy (see Troubleshooting).
 
 ## Quickstart
 
@@ -58,7 +58,7 @@ asyncio.run(main())
 ## How it works
 
 1. **Read the sitekey.** An `execute_script` DOM scan finds the `data-sitekey` attribute, or a `0x...` sitekey set through a JS `render()` call in the page source.
-2. **Solve via Peak.** `POST https://api.peak.fo/solve` with `task_type: "turnstiletask"`, the sitekey, and the tab's current URL. The call runs in a worker thread so the event loop stays free. Pass `proxy=` to mint the token from your browser's egress IP.
+2. **Solve via Peak.** `POST https://api.peak.fo/solve` with the sitekey and the tab's current URL. The call runs in a worker thread so the event loop stays free. Without a proxy the task is `turnstiletaskproxyless`. Pass `proxy=` to mint the token from your browser's egress IP, and the task becomes `turnstiletask`. Both bill the same rate.
 3. **Inject the token.** `execute_script` sets every `cf-turnstile-response` field, fires `input`/`change`, and calls the function named in the widget's `data-callback` attribute.
 
 ## API
@@ -70,7 +70,8 @@ await solve_turnstile(
     proxy=None,           # optional http://user:pass@ip:port, forwarded to Peak
     sitekey=None,         # override auto-detection (e.g. widget in a frame)
     url=None,             # defaults to the tab's current URL
-    task_type="turnstiletask",
+    task_type=None,       # None follows the proxy: turnstiletask with one,
+                          # turnstiletaskproxyless without
     timeout=180.0,
 ) -> str                  # the injected token
 ```
@@ -83,6 +84,7 @@ The API key is read from `PEAK_API_KEY` by default; you can also pass it explici
 
 Every failure raises `PeakError` with a string you can grep for. The last three cases raise nothing.
 
+- **`PeakError: Missing required fields: sitekey, url, proxy`** Versions before 0.1.2 sent `turnstiletask` on every call. Peak requires a proxy for that task, so each call without `proxy=` failed, and that includes the quickstart. 0.1.2 sends `turnstiletaskproxyless` when you pass no proxy, and an explicit `task_type="turnstiletask"` with no proxy falls back the same way. We checked it against pydoll 3.0.1 on a live Chrome with a real Peak solve: 752-character token, field filled, callback fired, 1.1 seconds. Run `pip install -U pydoll-turnstile`.
 - **Every solve fails on 0.1.0.** pydoll's `execute_script` returns the whole CDP response (`{"id": ..., "result": {"result": {"value": ...}}}`). Version 0.1.0 unwrapped one level too few and sent that dictionary to Peak as the sitekey and the URL. 0.1.1 fixes the unwrap; it was checked against pydoll 3.0.1 on a live Chrome. Run `pip install -U pydoll-turnstile`.
 - **`PeakError: No Turnstile sitekey found on the page.`** The call ran before the widget rendered, or the widget sits in a frame or a closed shadow root the DOM scan can't see. Wait for the `challenges.cloudflare.com` iframe first, or pass `sitekey=`. [How to find a Cloudflare Turnstile sitekey](https://blog.peak.fo/how-to-find-a-cloudflare-turnstile-sitekey/) shows where sites hide it.
 - **`PeakError: No Peak API key.`** Neither `api_key=` nor `PEAK_API_KEY` held a key. Keys start with `pk_`; the free one comes from the [dashboard](https://peak.fo/?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=pydoll-turnstile).
